@@ -19,11 +19,16 @@ import {
   Lock,
   X,
   FileCheck,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Circle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { getPasswordRuleChecks } from '@/lib/validations';
 
 interface Officer {
   _id: string;
@@ -82,10 +87,20 @@ export default function AdminDashboardPage() {
   const [newOfficer, setNewOfficer] = useState({
     name: '',
     email: '',
+    password: '',
     assignedWardId: '',
     agencyId: '',
     isActive: true,
   });
+  const [showNewOfficerPassword, setShowNewOfficerPassword] = useState(false);
+
+  // Set/Reset Officer Password Modal State
+  const [passwordOfficer, setPasswordOfficer] = useState<Officer | null>(null);
+  const [officerResetPassword, setOfficerResetPassword] = useState('');
+  const [showResetOfficerPassword, setShowResetOfficerPassword] = useState(false);
+
+  const isPasswordValid = (pwd: string) =>
+    Boolean(pwd) && !/\s/.test(pwd) && getPasswordRuleChecks(pwd).every((rule) => rule.met);
 
   // Action Modals State
   const [actionComplaint, setActionComplaint] = useState<Complaint | null>(null);
@@ -174,6 +189,14 @@ export default function AdminDashboardPage() {
   // Handle Add Officer
   const handleAddOfficer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isPasswordValid(newOfficer.password)) {
+      setMessage({
+        text: 'Officer password must satisfy all password security rules (8+ chars, upper, lower, number, symbol, no spaces).',
+        type: 'error',
+      });
+      return;
+    }
+
     setSubmitting(true);
     setMessage(null);
     try {
@@ -183,12 +206,53 @@ export default function AdminDashboardPage() {
         body: JSON.stringify(newOfficer),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to add officer');
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to add officer');
 
-      setMessage({ text: `Officer ${newOfficer.name} added successfully`, type: 'success' });
+      setMessage({
+        text: `Officer ${newOfficer.name} authorized with login credentials. They can now sign in at /login.`,
+        type: 'success',
+      });
       setShowAddOfficerModal(false);
-      setNewOfficer({ name: '', email: '', assignedWardId: '', agencyId: '', isActive: true });
+      setNewOfficer({ name: '', email: '', password: '', assignedWardId: '', agencyId: '', isActive: true });
+      setShowNewOfficerPassword(false);
       fetchAdminData();
+    } catch (err: any) {
+      setMessage({ text: err.message, type: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Handle Set / Reset Officer Password
+  const handleSetOfficerPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordOfficer) return;
+    if (!isPasswordValid(officerResetPassword)) {
+      setMessage({
+        text: 'Password must satisfy all password security rules (8+ chars, upper, lower, number, symbol, no spaces).',
+        type: 'error',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/officers/${passwordOfficer._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: officerResetPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to update officer password');
+
+      setMessage({
+        text: `Login password updated for ${passwordOfficer.name} (${passwordOfficer.email}).`,
+        type: 'success',
+      });
+      setPasswordOfficer(null);
+      setOfficerResetPassword('');
+      setShowResetOfficerPassword(false);
     } catch (err: any) {
       setMessage({ text: err.message, type: 'error' });
     } finally {
@@ -454,7 +518,7 @@ export default function AdminDashboardPage() {
                   <thead className="bg-kerb/30 border-b border-border text-[11px] font-heading font-bold uppercase tracking-wider text-asphalt-muted">
                     <tr>
                       <th className="px-4 py-2.5">Officer Name</th>
-                      <th className="px-4 py-2.5">Email (@demo.jaago.app)</th>
+                      <th className="px-4 py-2.5">Email Address</th>
                       <th className="px-4 py-2.5">Assigned Ward</th>
                       <th className="px-4 py-2.5">Agency</th>
                       <th className="px-4 py-2.5">Status</th>
@@ -490,14 +554,30 @@ export default function AdminDashboardPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setDeactivatingOfficer(off)}
-                            className="text-[11px]"
-                          >
-                            {off.isActive ? 'Deactivate' : 'Reactivate'}
-                          </Button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setPasswordOfficer(off);
+                                setOfficerResetPassword('');
+                                setShowResetOfficerPassword(false);
+                              }}
+                              className="text-[11px] flex items-center gap-1"
+                              title="Set or reset officer login password"
+                            >
+                              <KeyRound className="w-3 h-3" />
+                              <span>Set Password</span>
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setDeactivatingOfficer(off)}
+                              className="text-[11px]"
+                            >
+                              {off.isActive ? 'Deactivate' : 'Reactivate'}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1040,7 +1120,11 @@ export default function AdminDashboardPage() {
       {/* Modal: Add Officer */}
       <Modal
         isOpen={showAddOfficerModal}
-        onClose={() => setShowAddOfficerModal(false)}
+        onClose={() => {
+          setShowAddOfficerModal(false);
+          setNewOfficer({ name: '', email: '', password: '', assignedWardId: '', agencyId: '', isActive: true });
+          setShowNewOfficerPassword(false);
+        }}
         title="Authorize New Field Officer"
         maxWidth="max-w-md"
       >
@@ -1059,17 +1143,26 @@ export default function AdminDashboardPage() {
 
           <div>
             <label className="block text-xs font-heading font-bold text-asphalt mb-1">
-              Email Address (@demo.jaago.app)
+              Officer Email Address
             </label>
             <input
               required
               type="email"
               value={newOfficer.email}
               onChange={(e) => setNewOfficer({ ...newOfficer, email: e.target.value })}
-              placeholder="officer.ward@demo.jaago.app"
+              placeholder="e.g. officer.jayanagar@jaago.app"
               className="w-full px-3 py-2 text-xs font-sans rounded-plate border border-border bg-white text-asphalt"
             />
           </div>
+
+          <OfficerPasswordField
+            label="Login Password"
+            value={newOfficer.password}
+            onChange={(val) => setNewOfficer({ ...newOfficer, password: val })}
+            showPassword={showNewOfficerPassword}
+            onToggleShow={() => setShowNewOfficerPassword((prev) => !prev)}
+            placeholder="Create login password for this officer"
+          />
 
           <div>
             <label className="block text-xs font-heading font-bold text-asphalt mb-1">Assigned Ward</label>
@@ -1106,15 +1199,155 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setShowAddOfficerModal(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setShowAddOfficerModal(false);
+                setShowNewOfficerPassword(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={submitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={submitting || !isPasswordValid(newOfficer.password)}
+            >
               {submitting ? 'Authorizing...' : 'Authorize Officer'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Modal: Set / Reset Officer Password */}
+      <Modal
+        isOpen={Boolean(passwordOfficer)}
+        onClose={() => {
+          if (!submitting) {
+            setPasswordOfficer(null);
+            setOfficerResetPassword('');
+            setShowResetOfficerPassword(false);
+          }
+        }}
+        title="Set Officer Login Password"
+        maxWidth="max-w-md"
+      >
+        {passwordOfficer && (
+          <form onSubmit={handleSetOfficerPassword} className="space-y-4">
+            <div className="p-2.5 rounded-plate bg-kerb border border-border text-xs">
+              <p className="font-heading font-bold text-asphalt">{passwordOfficer.name}</p>
+              <p className="font-mono text-[11px] text-asphalt-muted">{passwordOfficer.email}</p>
+            </div>
+
+            <OfficerPasswordField
+              label="New Officer Password"
+              value={officerResetPassword}
+              onChange={setOfficerResetPassword}
+              showPassword={showResetOfficerPassword}
+              onToggleShow={() => setShowResetOfficerPassword((prev) => !prev)}
+              placeholder="Enter new strong password"
+            />
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setPasswordOfficer(null);
+                  setOfficerResetPassword('');
+                  setShowResetOfficerPassword(false);
+                }}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={submitting || !isPasswordValid(officerResetPassword)}
+              >
+                {submitting ? 'Saving...' : 'Save Password'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function OfficerPasswordField({
+  label,
+  value,
+  onChange,
+  showPassword,
+  onToggleShow,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  showPassword: boolean;
+  onToggleShow: () => void;
+  placeholder: string;
+}) {
+  const checks = getPasswordRuleChecks(value);
+  const hasSpaces = /\s/.test(value);
+
+  return (
+    <div className="space-y-2">
+      <div>
+        <label className="block text-xs font-heading font-bold text-asphalt mb-1">
+          {label} <span className="text-alert-red">*</span>
+        </label>
+        <div className="relative">
+          <input
+            required
+            type={showPassword ? 'text' : 'password'}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            autoComplete="new-password"
+            className="w-full pl-3 pr-9 py-2 text-xs font-sans rounded-plate border border-border bg-white text-asphalt focus:outline-none focus:ring-1 focus:ring-signboard-blue"
+          />
+          <button
+            type="button"
+            onClick={onToggleShow}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-asphalt-subtle hover:text-asphalt"
+          >
+            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      <div className="p-2.5 rounded-plate bg-kerb/70 border border-border">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+          {checks.map((rule) => (
+            <li
+              key={rule.id}
+              className={`flex items-center gap-1.5 text-[10px] font-sans ${
+                rule.met ? 'text-fixed-green font-semibold' : 'text-asphalt-muted'
+              }`}
+            >
+              {rule.met ? (
+                <CheckCircle2 className="w-3 h-3 shrink-0 text-fixed-green" />
+              ) : (
+                <Circle className="w-3 h-3 shrink-0 text-asphalt-subtle" />
+              )}
+              <span>{rule.label}</span>
+            </li>
+          ))}
+        </ul>
+        {hasSpaces && (
+          <p className="text-[10px] text-alert-red mt-1">Spaces are not allowed in passwords.</p>
+        )}
+      </div>
     </div>
   );
 }

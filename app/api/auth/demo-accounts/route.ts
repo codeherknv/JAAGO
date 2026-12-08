@@ -48,7 +48,7 @@ export async function GET() {
     await connectToDatabase();
     const allowListOfficers = await OfficerAllowList.find({
       isActive: true,
-      email: /@demo\.jaago\.app$/i,
+      email: { $in: ['officer.bellandur@demo.jaago.app', 'officer.hsr@demo.jaago.app'] },
     })
       .populate('assignedWardId', 'name code')
       .populate('agencyId', 'shortName name')

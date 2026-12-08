@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { connectToDatabase } from '@/lib/mongodb';
 import { OfficerAllowList } from '@/models/OfficerAllowList';
 import { User } from '@/models/User';
@@ -19,7 +20,7 @@ export async function PATCH(
 
     const body = await req.json();
     const validated = updateOfficerSchema.parse(body);
-    const { isActive, assignedWardId, agencyId } = validated;
+    const { isActive, assignedWardId, agencyId, password } = validated;
 
     await connectToDatabase();
     const officer = await OfficerAllowList.findById(officerId);
@@ -33,7 +34,8 @@ export async function PATCH(
 
     await officer.save();
 
-    // Synchronize User record
+    // Synchronize User record (and set/reset password if provided by Admin)
+    const hashedPassword = password ? await bcrypt.hash(password, 12) : undefined;
     const associatedUser = await User.findOne({ email: officer.email });
     if (associatedUser) {
       if (isActive === false) {
@@ -43,7 +45,17 @@ export async function PATCH(
       }
       if (assignedWardId) associatedUser.assignedWardId = assignedWardId as any;
       if (agencyId) associatedUser.agencyId = agencyId as any;
+      if (hashedPassword) associatedUser.password = hashedPassword;
       await associatedUser.save();
+    } else if (hashedPassword) {
+      await User.create({
+        name: officer.name,
+        email: officer.email,
+        password: hashedPassword,
+        role: officer.isActive ? 'officer' : 'citizen',
+        assignedWardId: officer.assignedWardId,
+        agencyId: officer.agencyId,
+      });
     }
 
     const populated = await OfficerAllowList.findById(officer._id)

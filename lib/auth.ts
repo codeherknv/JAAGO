@@ -8,6 +8,17 @@ import { OfficerAllowList } from '../models/OfficerAllowList';
 import { Ward } from '../models/Ward';
 import { Agency } from '../models/Agency';
 
+const CANONICAL_DEMO_EMAILS = new Set([
+  'admin@demo.jaago.app',
+  'officer.bellandur@demo.jaago.app',
+  'officer.hsr@demo.jaago.app',
+  'citizen.rahul@demo.jaago.app',
+  'citizen.priya@demo.jaago.app',
+  'voter1@demo.jaago.app',
+  'voter2@demo.jaago.app',
+  'voter3@demo.jaago.app',
+]);
+
 export function getAuthProviders() {
   const isDemoAuthEnabled = process.env.DEMO_AUTH === 'true';
   const providers: any[] = [];
@@ -34,7 +45,7 @@ export function getAuthProviders() {
           await connectToDatabase();
           const email = credentials.email.toLowerCase().trim();
           const isSignInMode = credentials.mode === 'signin';
-          const isDemoAccount = email.endsWith('@demo.jaago.app');
+          const isCanonicalDemo = CANONICAL_DEMO_EMAILS.has(email);
 
           let user = await User.findOne({ email });
 
@@ -74,7 +85,7 @@ export function getAuthProviders() {
           }
 
           if (!user) {
-            if (isSignInMode && !isDemoAccount && !isAdminEmail && !allowEntry) {
+            if (isSignInMode && !isCanonicalDemo && !isAdminEmail && !allowEntry) {
               throw new Error('No account found for this email. Switch to Create Account to sign up.');
             }
 
@@ -104,7 +115,7 @@ export function getAuthProviders() {
             if (credentials.password && user.password) {
               const isValid = await bcrypt.compare(credentials.password, user.password);
               if (!isValid) {
-                if (isDemoAccount && credentials.password === 'password123' && process.env.DEMO_AUTH === 'true') {
+                if (isCanonicalDemo && credentials.password === 'password123' && process.env.DEMO_AUTH === 'true') {
                   user.password = await bcrypt.hash('password123', 10);
                   await user.save();
                 } else {

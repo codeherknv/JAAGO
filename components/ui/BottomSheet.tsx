@@ -22,17 +22,31 @@ export function BottomSheet({
 }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
 
-    // Save previous active element to restore focus on close
+    // Save previous active element once when sheet opens
     previouslyFocusedRef.current = document.activeElement as HTMLElement;
     document.body.style.overflow = 'hidden';
 
-    // Move initial focus into sheet
+    // Move initial focus into sheet (preferring form inputs/textarea over close button)
     const timer = setTimeout(() => {
       if (sheetRef.current) {
+        if (sheetRef.current.contains(document.activeElement)) {
+          return;
+        }
+
+        const formInput = sheetRef.current.querySelector<HTMLElement>(
+          'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled])'
+        );
+        if (formInput) {
+          formInput.focus();
+          return;
+        }
+
         const focusable = Array.from(
           sheetRef.current.querySelectorAll<HTMLElement>(
             'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -51,7 +65,7 @@ export function BottomSheet({
       // 1. Close on Escape
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -96,7 +110,7 @@ export function BottomSheet({
         previouslyFocusedRef.current.focus();
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

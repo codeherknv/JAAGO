@@ -229,36 +229,6 @@ export const cronQuerySchema = z.object({
   dryRun: z.coerce.boolean().optional().default(false),
 });
 
-// Admin Schemas
-export const addOfficerSchema = z.object({
-  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-  email: z.string().trim().email('Invalid email address').toLowerCase(),
-  agencyId: ObjectIdSchema,
-  assignedWardId: ObjectIdSchema,
-  isActive: z.boolean().optional().default(true),
-});
-
-export const updateOfficerSchema = z.object({
-  agencyId: ObjectIdSchema.optional(),
-  assignedWardId: ObjectIdSchema.optional(),
-  isActive: z.boolean().optional(),
-});
-
-export const assignComplaintSchema = z.object({
-  wardId: ObjectIdSchema.optional(),
-  agencyId: ObjectIdSchema.optional(),
-  remarks: z.string().trim().max(500).optional(),
-});
-
-export const arbitrateDisputeSchema = z.object({
-  action: z.enum(['resolve', 'reject']),
-  remarks: z.string().trim().min(5, 'Detailed arbitration remarks are required (min 5 characters)').max(1000),
-});
-
-export const rejectComplaintSchema = z.object({
-  reason: z.string().trim().min(5, 'Reason for invalidation must be at least 5 characters').max(1000),
-});
-
 // Authentication & Password Policy Schemas
 export interface PasswordRuleCheck {
   id: string;
@@ -300,4 +270,36 @@ export const registerSchema = z.object({
     .max(100, 'Full name cannot exceed 100 characters'),
   email: z.string().trim().email('Please enter a valid email address').toLowerCase(),
   password: passwordSchema,
+});
+
+// Admin Schemas
+export const addOfficerSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().trim().email('Invalid email address').toLowerCase(),
+  agencyId: ObjectIdSchema,
+  assignedWardId: ObjectIdSchema,
+  isActive: z.boolean().optional().default(true),
+  password: passwordSchema.optional(),
+});
+
+export const updateOfficerSchema = z.object({
+  agencyId: ObjectIdSchema.optional(),
+  assignedWardId: ObjectIdSchema.optional(),
+  isActive: z.boolean().optional(),
+  password: passwordSchema.optional(),
+});
+
+export const assignComplaintSchema = z.object({
+  wardId: ObjectIdSchema.optional(),
+  agencyId: ObjectIdSchema.optional(),
+  remarks: z.string().trim().max(500).optional(),
+});
+
+export const arbitrateDisputeSchema = z.object({
+  action: z.enum(['resolve', 'reject']),
+  remarks: z.string().trim().min(5, 'Detailed arbitration remarks are required (min 5 characters)').max(1000),
+});
+
+export const rejectComplaintSchema = z.object({
+  reason: z.string().trim().min(5, 'Reason for invalidation must be at least 5 characters').max(1000),
 });

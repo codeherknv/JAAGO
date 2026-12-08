@@ -268,6 +268,7 @@ export default function OfficerDashboardPage() {
       return;
     }
     setGpsLoading(true);
+    setResolutionError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setOfficerGPS({
@@ -291,6 +292,7 @@ export default function OfficerDashboardPage() {
     const [cLng, cLat] = resolvingComplaint.location.coordinates;
     const jitterLat = cLat + 0.00007; // ~8m away
     const jitterLng = cLng + 0.00007;
+    setResolutionError(null);
     setOfficerGPS({
       lat: jitterLat,
       lng: jitterLng,
@@ -320,8 +322,20 @@ export default function OfficerDashboardPage() {
       setResolutionError('Officer GPS coordinates are strictly required to verify physical presence.');
       return;
     }
+    if (officerGPS.accuracy > 50) {
+      setResolutionError(
+        `GPS accuracy is too degraded (±${officerGPS.accuracy}m). Field resolution requires accuracy within 50m. Step outdoors or click "Simulate On-Site" for classroom/desktop demo.`
+      );
+      return;
+    }
     if (!resolutionPreview) {
       setResolutionError('Photographic proof of completed work is required.');
+      return;
+    }
+
+    const trimmedRemarks = resolutionRemarks.trim();
+    if (trimmedRemarks.length > 0 && trimmedRemarks.length < 3) {
+      setResolutionError('Resolution remarks must be at least 3 characters (or leave blank for default).');
       return;
     }
 
@@ -340,7 +354,7 @@ export default function OfficerDashboardPage() {
           lng: officerGPS.lng,
           accuracy: officerGPS.accuracy,
           resolutionImageUrl: finalImageUrl,
-          remarks: resolutionRemarks || 'Field work executed and inspected on site.',
+          remarks: trimmedRemarks || 'Field work executed and inspected on site.',
         }),
       });
 
@@ -351,6 +365,7 @@ export default function OfficerDashboardPage() {
 
       setResolvingComplaint(null);
       setResolutionPreview(null);
+      setResolutionFile(null);
       setOfficerGPS(null);
       setResolutionRemarks('');
       stopCamera();
@@ -370,13 +385,17 @@ export default function OfficerDashboardPage() {
       calculateHaversineDistance(officerGPS.lat, officerGPS.lng, cLat, cLng)
     );
     const maxAllowed = calculateAllowedResolutionRadius(officerGPS.accuracy);
+    const hasGoodAccuracy = officerGPS.accuracy <= 50;
     const isNearby = dist <= maxAllowed;
+    const isVerified = isNearby && hasGoodAccuracy;
 
     return {
       dist,
       accuracy: officerGPS.accuracy,
       maxAllowed,
       isNearby,
+      hasGoodAccuracy,
+      isVerified,
     };
   };
 
@@ -539,6 +558,9 @@ export default function OfficerDashboardPage() {
                                 setResolvingComplaint(c);
                                 setOfficerGPS(null);
                                 setResolutionPreview(null);
+                                setResolutionFile(null);
+                                setResolutionRemarks('');
+                                setResolutionError(null);
                               }}
                             >
                               <Camera className="w-3.5 h-3.5" />
@@ -638,7 +660,7 @@ export default function OfficerDashboardPage() {
 
             {/* GPS Physical Presence Readout */}
             <div className="p-3 bg-kerb rounded-control border border-border space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-heading font-bold text-xs text-asphalt flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-signboard-blue" />
                   <span>On-site GPS Verification</span>
@@ -654,34 +676,41 @@ export default function OfficerDashboardPage() {
                     <Navigation className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
                     <span>Get GPS</span>
                   </Button>
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={handleSimulateOnSite}
-                    className="text-[10px] text-signboard-blue hover:underline font-heading font-medium"
+                    title="Set simulated on-site coordinates (~8m away, ±6m accuracy) for desktop/classroom demonstration"
                   >
-                    Simulate On-Site
-                  </button>
+                    <MapPin className="w-3.5 h-3.5 text-signboard-blue" />
+                    <span>Simulate On-Site</span>
+                  </Button>
                 </div>
               </div>
 
               {gpsReadout ? (
                 <div
                   className={`p-2 rounded-plate text-xs font-sans border ${
-                    gpsReadout.isNearby
+                    gpsReadout.isVerified
                       ? 'bg-fixed-green/10 border-fixed-green/30 text-fixed-green font-semibold'
                       : 'bg-alert-red/10 border-alert-red/30 text-alert-red font-semibold'
                   }`}
                 >
-                  <p>You&apos;re {gpsReadout.dist} m from the site (accuracy: &plusmn;{gpsReadout.accuracy} m)</p>
+                  <p>
+                    You&apos;re {gpsReadout.dist} m from the site (accuracy: &plusmn;{gpsReadout.accuracy} m)
+                  </p>
                   <p className="text-[11px] font-normal mt-0.5">
-                    {gpsReadout.isNearby
-                      ? 'Location verified on site. Allowed radius: 50 m.'
-                      : `You must step within ${gpsReadout.maxAllowed} m of the problem to submit.`}
+                    {gpsReadout.isVerified
+                      ? `Location verified on site. Allowed radius: ${gpsReadout.maxAllowed} m.`
+                      : !gpsReadout.hasGoodAccuracy
+                      ? `GPS signal accuracy is ±${gpsReadout.accuracy} m (requires ≤ 50 m). Step outdoors or click "Simulate On-Site" for classroom demo.`
+                      : `You must be within ${gpsReadout.maxAllowed} m of the problem (or click "Simulate On-Site" for demo).`}
                   </p>
                 </div>
               ) : (
                 <p className="text-xs text-asphalt-muted">
-                  Lock your GPS position on site to verify presence before uploading resolution proof.
+                  Lock your live GPS outdoors, or use &quot;Simulate On-Site&quot; for indoor/classroom demo.
                 </p>
               )}
             </div>
@@ -802,7 +831,7 @@ export default function OfficerDashboardPage() {
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={submittingResolution || !officerGPS || !resolutionPreview}
+                disabled={submittingResolution || !officerGPS || !resolutionPreview || !gpsReadout?.isVerified}
               >
                 {submittingResolution ? 'Submitting...' : 'Confirm Resolution'}
               </Button>
