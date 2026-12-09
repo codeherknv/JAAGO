@@ -58,15 +58,14 @@ export default async function LeaderboardPage() {
                     {/* Left: Rank & Ward Identifiers */}
                     <div className="flex items-start sm:items-center gap-3">
                       <div
-                        className={`w-9 h-9 shrink-0 rounded-plate flex items-center justify-center font-heading font-bold text-sm border ${
-                          hasRank && ward.rank === 1
-                            ? 'bg-marking-yellow border-asphalt text-asphalt shadow-sm'
-                            : hasRank && ward.rank === 2
+                        className={`w-9 h-9 shrink-0 rounded-plate flex items-center justify-center font-heading font-bold text-sm border ${hasRank && ward.rank === 1
+                          ? 'bg-marking-yellow border-asphalt text-asphalt shadow-sm'
+                          : hasRank && ward.rank === 2
                             ? 'bg-kerb border-border text-asphalt'
                             : hasRank
-                            ? 'bg-white border-border text-asphalt-muted'
-                            : 'bg-kerb border-border text-asphalt-subtle'
-                        }`}
+                              ? 'bg-white border-border text-asphalt-muted'
+                              : 'bg-kerb border-border text-asphalt-subtle'
+                          }`}
                       >
                         {hasRank ? `#${ward.rank}` : '—'}
                       </div>
@@ -125,11 +124,10 @@ export default async function LeaderboardPage() {
                         <div className="pt-0.5">
                           {ward.overdueOpenRate !== null ? (
                             <span
-                              className={`text-xs font-heading font-bold px-1.5 py-0.5 rounded-plate border ${
-                                ward.overdueOpenRate > 0
-                                  ? 'bg-alert-red/10 border-alert-red/30 text-alert-red'
-                                  : 'bg-fixed-green/10 border-fixed-green/30 text-fixed-green'
-                              }`}
+                              className={`text-xs font-heading font-bold px-1.5 py-0.5 rounded-plate border ${ward.overdueOpenRate > 0
+                                ? 'bg-alert-red/10 border-alert-red/30 text-alert-red'
+                                : 'bg-fixed-green/10 border-fixed-green/30 text-fixed-green'
+                                }`}
                             >
                               {ward.overdueOpenRate}% overdue ({ward.overdueOpenCount} of {ward.openCount} open)
                             </span>
@@ -186,18 +184,7 @@ export default async function LeaderboardPage() {
         </div>
 
         {/* Informational Invariant Footnote */}
-        <div className="p-4 bg-white border border-border rounded-control text-xs font-sans text-asphalt-muted space-y-1">
-          <p className="font-heading font-bold text-asphalt flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-signboard-blue" />
-            <span>CTI Formula &amp; Denominator Standards</span>
-          </p>
-          <p className="leading-relaxed">
-            <code>CTI = round(100 &times; [0.4 &times; VerifiedRate + 0.4 &times; max(0, 1 - ReopenRate) + 0.2 &times; SLAComplianceRate])</code>
-          </p>
-          <p className="text-[11px] text-asphalt-subtle pt-0.5">
-            Denominator strictly uses closed complaints (Citizen Verified + Auto Closed). Reopened tickets contribute to the reopen penalty upon resolution. Tickets with no assigned ward are routed through admin triage and excluded from ward metrics.
-          </p>
-        </div>
+
       </div>
     </div>
   );
