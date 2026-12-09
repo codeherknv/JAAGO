@@ -82,7 +82,7 @@ export default function Navbar() {
                 {t.leaderboard}
               </Link>
 
-              {session?.user && (
+              {isCitizen && (
                 <Link
                   href="/my-complaints"
                   className={`min-h-[40px] px-3 py-2 rounded-control font-heading text-xs font-semibold transition-colors ${
