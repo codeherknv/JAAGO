@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import Link from 'next/link';
 import Image from 'next/image';
 import {
   Camera,
@@ -14,11 +16,13 @@ import {
   Upload,
   RefreshCw,
   Info,
+  Lock,
 } from 'lucide-react';
 import { uploadToCloudinary } from '@/lib/cloudinaryClient';
 import { Button } from '@/components/ui/Button';
 import { ComplaintRow } from '@/components/ui/ComplaintRow';
 import { LocationMiniMap } from '@/components/LocationMiniMap';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useTranslation } from '@/lib/i18n';
 
 const CATEGORIES = [
@@ -43,6 +47,7 @@ const PILOT_LOCATIONS = [
 
 export default function ReportPage() {
   const router = useRouter();
+  const { data: session, status: authStatus } = useSession();
   const { t } = useTranslation();
 
   // Multi-step progress: 1 = Photo, 2 = Location & Duplicates, 3 = Category & Note
@@ -312,6 +317,56 @@ export default function ReportPage() {
       setSubmitting(false);
     }
   };
+
+  if (authStatus === 'loading') {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-8 space-y-4">
+        <Skeleton variant="text" className="w-40 h-6" />
+        <Skeleton variant="row" className="h-64" />
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated' || !session?.user) {
+    return (
+      <div className="max-w-md mx-auto my-16 p-6 bg-white rounded-control border border-border shadow-sheet text-center space-y-4">
+        <div className="w-12 h-12 rounded-control bg-kerb text-asphalt flex items-center justify-center mx-auto border border-border">
+          <Lock className="w-6 h-6" />
+        </div>
+        <h2 className="text-xl font-heading font-black text-asphalt">Sign In Required</h2>
+        <p className="text-xs font-sans text-asphalt-muted leading-relaxed">
+          Please sign in with a Citizen account before reporting a civic problem.
+        </p>
+        <Link href="/login?callbackUrl=/report" className="block w-full">
+          <Button variant="primary" className="w-full">
+            Sign In / Create Account
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (session.user.role === 'officer' || session.user.role === 'admin') {
+    const isAdmin = session.user.role === 'admin';
+    return (
+      <div className="max-w-md mx-auto my-16 p-6 bg-white rounded-control border border-border shadow-sheet text-center space-y-4">
+        <div className="w-12 h-12 rounded-control bg-kerb text-asphalt flex items-center justify-center mx-auto border border-border">
+          <Info className="w-6 h-6 text-signboard-blue" />
+        </div>
+        <h2 className="text-xl font-heading font-black text-asphalt">Citizen Portal Feature</h2>
+        <p className="text-xs font-sans text-asphalt-muted leading-relaxed">
+          {isAdmin
+            ? 'Administrators manage ward routing, disputes, and officer allow-lists rather than filing citizen complaints.'
+            : 'Field officers manage and resolve assigned ward complaints rather than filing new citizen complaints.'}
+        </p>
+        <Link href={isAdmin ? '/admin' : '/officer/dashboard'} className="block w-full">
+          <Button variant="primary" className="w-full">
+            {isAdmin ? 'Return to Admin Control Center' : 'Return to Officer Dashboard'}
+          </Button>
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-xl mx-auto px-4 py-6 sm:py-10">

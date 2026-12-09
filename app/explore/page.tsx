@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSession } from 'next-auth/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Plus, RefreshCw, Filter, Layers, X, ChevronRight } from 'lucide-react';
@@ -33,7 +34,9 @@ const CATEGORIES = [
 ];
 
 export default function ExplorePage() {
+  const { data: session } = useSession();
   const { t } = useTranslation();
+  const isCitizen = session?.user?.role === 'citizen';
   const [complaints, setComplaints] = useState<any[]>([]);
   const [wards, setWards] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -185,15 +188,17 @@ export default function ExplorePage() {
             </button>
           </div>
 
-          {/* Yellow Primary Action Button: Report a Problem */}
-          <div className="pointer-events-auto shrink-0 self-end sm:self-auto">
-            <Link href="/report">
-              <Button variant="primary" size="sm" className="shadow-sheet flex items-center gap-1.5">
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>{t.reportProblem}</span>
-              </Button>
-            </Link>
-          </div>
+          {/* Yellow Primary Action Button: Report a Problem (Citizens only) */}
+          {isCitizen && (
+            <div className="pointer-events-auto shrink-0 self-end sm:self-auto">
+              <Link href="/report">
+                <Button variant="primary" size="sm" className="shadow-sheet flex items-center gap-1.5">
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>{t.reportProblem}</span>
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       </div>
 

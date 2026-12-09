@@ -64,6 +64,11 @@ export default async function HomePage() {
   const isAdmin = session?.user?.role === 'admin';
   const isCitizen = session?.user?.role === 'citizen';
 
+  const officerWard =
+    isOfficer && session?.user?.assignedWardId
+      ? stats.wards.find((w: any) => String(w._id) === String(session.user.assignedWardId))
+      : null;
+
   return (
     <div className="w-full bg-kerb min-h-[calc(100vh-56px)] pb-24 md:pb-16 space-y-6">
       {/* Hero Municipal Plate */}
@@ -102,7 +107,7 @@ export default async function HomePage() {
                       </span>
                     </div>
                     <p className="text-[11px] text-asphalt-muted font-sans mt-0.5">
-                      Bellandur Ward (W-150) • Active field resolution queue
+                      {officerWard ? `${officerWard.name} (${officerWard.code})` : 'Assigned Ward'} • Active field resolution queue
                     </p>
                   </div>
                 </div>
@@ -189,13 +194,24 @@ export default async function HomePage() {
 
             {/* Public Action Buttons */}
             <div className="pt-2 flex flex-wrap items-center gap-3">
-              <Link
-                href="/report"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-control bg-marking-yellow hover:bg-marking-hover text-asphalt font-heading font-bold text-xs border border-[#D9A304] transition"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Report a Problem</span>
-              </Link>
+              {isCitizen && (
+                <Link
+                  href="/report"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-control bg-marking-yellow hover:bg-marking-hover text-asphalt font-heading font-bold text-xs border border-[#D9A304] transition"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Report a Problem</span>
+                </Link>
+              )}
+              {!session?.user && (
+                <Link
+                  href="/login?callbackUrl=/report"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-control bg-marking-yellow hover:bg-marking-hover text-asphalt font-heading font-bold text-xs border border-[#D9A304] transition"
+                >
+                  <User className="w-4 h-4 stroke-[2.2]" />
+                  <span>Sign In to Report</span>
+                </Link>
+              )}
               <Link
                 href="/explore"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-control bg-white hover:bg-kerb text-asphalt font-heading font-bold text-xs border border-border transition"

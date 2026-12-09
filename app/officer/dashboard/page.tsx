@@ -20,6 +20,10 @@ import {
   Trash2,
   Loader2,
   AlertTriangle,
+  Lock,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
 } from 'lucide-react';
 import { calculateHaversineDistance, calculateAllowedResolutionRadius } from '@/lib/geo';
 import { uploadToCloudinary } from '@/lib/cloudinaryClient';
@@ -42,13 +46,19 @@ const CivicLeafletMap = dynamic(() => import('@/components/CivicLeafletMap'), {
 });
 
 export default function OfficerDashboardPage() {
-  const { data: session } = useSession();
+  const { data: session, status: authStatus } = useSession();
   const { t } = useTranslation();
+
+  const userRole = session?.user?.role;
+  const isOfficer = userRole === 'officer';
+  const isAdmin = userRole === 'admin';
+  const officerAssignedWardId = session?.user?.assignedWardId ? String(session.user.assignedWardId) : '';
 
   const [complaints, setComplaints] = useState<any[]>([]);
   const [wards, setWards] = useState<any[]>([]);
   const [selectedWardId, setSelectedWardId] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [statusView, setStatusView] = useState<'all' | 'assigned' | 'in_progress' | 'resolved_by_me'>('all');
   const [loading, setLoading] = useState(true);
   const [selectedComplaint, setSelectedComplaint] = useState<any | null>(null);
 
@@ -141,33 +151,58 @@ export default function OfficerDashboardPage() {
     }
   };
 
-  // Initialize selected ward from session
+  // Initialize selected ward from session (strictly locked for officers)
   useEffect(() => {
-    if (session?.user?.assignedWardId) {
-      setSelectedWardId(session.user.assignedWardId);
+    if (officerAssignedWardId) {
+      setSelectedWardId(officerAssignedWardId);
     }
-  }, [session]);
+  }, [officerAssignedWardId]);
 
   const loadData = useCallback(async () => {
+    if (authStatus === 'loading') {
+      return;
+    }
+
+    if (authStatus !== 'authenticated' || (!isOfficer && !isAdmin)) {
+      setComplaints([]);
+      setWards([]);
+      setLoading(false);
+      return;
+    }
+
+    if (isOfficer && !officerAssignedWardId) {
+      setComplaints([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
+      const effectiveWard = isOfficer ? officerAssignedWardId : selectedWardId;
       let url = '/api/complaints?limit=100';
-      if (selectedWardId) {
-        url += `&wardId=${selectedWardId}`;
+      if (effectiveWard) {
+        url += `&wardId=${encodeURIComponent(effectiveWard)}`;
       }
       if (selectedCategory !== 'all') {
         url += `&category=${encodeURIComponent(selectedCategory)}`;
       }
 
-      const res = await fetch(url);
+      const [res, wardsRes] = await Promise.all([
+        fetch(url),
+        fetch('/api/wards'),
+      ]);
+
       const data = await res.json();
-      const validComplaints = (data.complaints || []).filter(
-        (c: any) => c.wardId && (c.wardId._id || typeof c.wardId === 'string')
-      );
+      const validComplaints = (data.complaints || []).filter((c: any) => {
+        const wardRef = c.wardId && (c.wardId._id || (typeof c.wardId === 'string' ? c.wardId : null));
+        if (!wardRef) return false;
+        if (isOfficer && officerAssignedWardId) {
+          return String(wardRef) === officerAssignedWardId;
+        }
+        return true;
+      });
       setComplaints(validComplaints);
 
-      // Fetch ward boundaries and metadata from /api/wards
-      const wardsRes = await fetch('/api/wards');
       if (wardsRes.ok) {
         const wardsData = await wardsRes.json();
         setWards(wardsData.wards || []);
@@ -177,7 +212,7 @@ export default function OfficerDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedWardId, selectedCategory]);
+  }, [authStatus, isOfficer, isAdmin, officerAssignedWardId, selectedWardId, selectedCategory]);
 
   useEffect(() => {
     loadData();
@@ -437,26 +472,144 @@ export default function OfficerDashboardPage() {
     return `High priority: ${parts.join(', ')}`;
   };
 
+  if (authStatus === 'loading') {
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-kerb flex flex-col items-center justify-center p-6">
+        <Loader2 className="w-8 h-8 animate-spin text-signboard-blue mb-3" />
+        <p className="font-heading font-semibold text-sm text-asphalt-muted">
+          Verifying field officer credentials...
+        </p>
+      </div>
+    );
+  }
+
+  if (authStatus !== 'authenticated' || (!isOfficer && !isAdmin)) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-kerb flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-border rounded-control p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-plate bg-alert-red/10 text-alert-red flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="font-heading font-black text-xl text-asphalt">
+            {authStatus === 'authenticated' ? 'Officer Access Required' : 'Officer Sign In Required'}
+          </h1>
+          <p className="text-xs text-asphalt-muted leading-relaxed">
+            {authStatus === 'authenticated'
+              ? 'This field operations console is restricted to ward officers and administrators.'
+              : 'Sign in with an assigned ward officer account to view and resolve civic complaints in your ward.'}
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            {authStatus === 'authenticated' ? (
+              <Link href="/explore">
+                <Button variant="primary" size="sm">Go to Explore</Button>
+              </Link>
+            ) : (
+              <Link href="/login?callbackUrl=/officer/dashboard">
+                <Button variant="primary" size="sm">Sign In</Button>
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isOfficer && !officerAssignedWardId) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-kerb flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-border rounded-control p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-plate bg-marking-yellow/25 text-asphalt flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <h1 className="font-heading font-black text-xl text-asphalt">No Ward Assigned</h1>
+          <p className="text-xs text-asphalt-muted leading-relaxed">
+            Your officer account does not have an assigned ward yet. Ask an administrator to assign your ward jurisdiction before managing complaints.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const effectiveWardId = isOfficer ? officerAssignedWardId : selectedWardId;
+  const assignedWard = wards.find((w) => String(w._id) === String(effectiveWardId));
+  const visibleWards = isOfficer && officerAssignedWardId
+    ? wards.filter((w) => String(w._id) === officerAssignedWardId)
+    : wards;
+
+  const isResolvedStatus = (s: string) =>
+    s === 'Pending Verification' || String(s).startsWith('Resolved');
+
+  const isResolvedByMe = (c: any) => {
+    const uid = session?.user?.id ? String(session.user.id) : '';
+    if (!uid) return false;
+    if (Array.isArray(c.statusHistory) && c.statusHistory.length > 0) {
+      return c.statusHistory.some(
+        (ev: any) =>
+          String(ev.actorId?._id || ev.actorId || '') === uid &&
+          isResolvedStatus(String(ev.status || ''))
+      );
+    }
+    return false;
+  };
+
+  const isAssignedQueue = (c: any) =>
+    c.status === 'Pending' ||
+    c.status === 'In Progress' ||
+    c.status === 'Reopened - Escalated';
+
+  const wardTotalCount = complaints.length;
+  const assignedQueueCount = complaints.filter(isAssignedQueue).length;
+  const inProgressCount = complaints.filter((c) => c.status === 'In Progress').length;
+  const resolvedByMeCount = complaints.filter(isResolvedByMe).length;
+  const wardResolvedCount = complaints.filter((c) => isResolvedStatus(String(c.status || ''))).length;
+
+  const filteredComplaints = complaints.filter((c) => {
+    if (statusView === 'assigned') return isAssignedQueue(c);
+    if (statusView === 'in_progress') return c.status === 'In Progress';
+    if (statusView === 'resolved_by_me') return isResolvedByMe(c);
+    return true;
+  });
+
   return (
     <div className="w-full bg-kerb min-h-[calc(100vh-64px)] pb-20 md:pb-8">
       {/* Top Header Plate */}
       <div className="bg-white border-b border-border py-4 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="px-2 py-0.5 rounded-plate bg-signboard-blue text-white text-[11px] font-heading font-bold">
                 Field Operations
               </span>
               <span className="text-xs text-asphalt-muted font-sans">
-                {session?.user?.name || 'Field Officer'} ({session?.user?.assignedWardId ? 'Ward Assigned' : 'Unassigned'})
+                {session?.user?.name || 'Field Officer'} &bull;{' '}
+                {assignedWard
+                  ? `${assignedWard.name} (${assignedWard.code})`
+                  : isAdmin
+                  ? 'All Wards (Admin Preview)'
+                  : 'Assigned Ward'}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-heading font-black text-asphalt">
-              Officer Priority Queue
+              {isOfficer ? 'My Ward Queue & Accountability' : 'Officer Priority Queue'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {isAdmin && (
+              <select
+                value={selectedWardId}
+                onChange={(e) => setSelectedWardId(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-heading font-semibold bg-kerb border border-border rounded-plate text-asphalt"
+              >
+                <option value="">All Wards</option>
+                {wards.map((w) => (
+                  <option key={w._id} value={w._id}>
+                    {w.name} ({w.code})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
@@ -477,24 +630,133 @@ export default function OfficerDashboardPage() {
         </div>
       </div>
 
+      {/* Ward Summary Metrics & Queue Filters */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => setStatusView('all')}
+            className={`text-left bg-white border rounded-control p-3.5 transition-colors ${
+              statusView === 'all' ? 'border-asphalt ring-1 ring-asphalt' : 'border-border hover:border-asphalt-muted'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-heading font-bold uppercase tracking-wider text-asphalt-muted">
+              <span>My Ward Problems</span>
+              <MapPin className="w-3.5 h-3.5 text-signboard-blue" />
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-asphalt">{wardTotalCount}</div>
+            <div className="text-[11px] text-asphalt-muted mt-0.5">
+              {assignedWard ? assignedWard.name : 'Assigned jurisdiction'}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusView('assigned')}
+            className={`text-left bg-white border rounded-control p-3.5 transition-colors ${
+              statusView === 'assigned' ? 'border-asphalt ring-1 ring-asphalt' : 'border-border hover:border-asphalt-muted'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-heading font-bold uppercase tracking-wider text-asphalt-muted">
+              <span>Assigned To Me</span>
+              <ClipboardList className="w-3.5 h-3.5 text-asphalt" />
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-asphalt">{assignedQueueCount}</div>
+            <div className="text-[11px] text-asphalt-muted mt-0.5">Active open &amp; escalated</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusView('in_progress')}
+            className={`text-left bg-white border rounded-control p-3.5 transition-colors ${
+              statusView === 'in_progress' ? 'border-asphalt ring-1 ring-asphalt' : 'border-border hover:border-asphalt-muted'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-heading font-bold uppercase tracking-wider text-asphalt-muted">
+              <span>In Progress</span>
+              <Clock className="w-3.5 h-3.5 text-signboard-blue" />
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-signboard-blue">{inProgressCount}</div>
+            <div className="text-[11px] text-asphalt-muted mt-0.5">Currently under field work</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusView('resolved_by_me')}
+            className={`text-left bg-white border rounded-control p-3.5 transition-colors ${
+              statusView === 'resolved_by_me' ? 'border-fixed-green ring-1 ring-fixed-green' : 'border-border hover:border-asphalt-muted'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-heading font-bold uppercase tracking-wider text-asphalt-muted">
+              <span>Resolved By Me</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-fixed-green" />
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold text-fixed-green">{resolvedByMeCount}</div>
+            <div className="text-[11px] text-asphalt-muted mt-0.5">
+              {wardResolvedCount} total resolved in ward
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* Main Responsive Grid: Desktop Left List + Right Map; Mobile Stacked */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Priority List (7 Cols on LG) */}
           <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center justify-between px-1 text-xs text-asphalt-muted font-heading font-semibold">
-              <span>{complaints.length} tickets in queue</span>
-              <span>Sorted by civic urgency</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-asphalt-muted font-heading font-semibold">
+              <span>
+                {filteredComplaints.length} {filteredComplaints.length === 1 ? 'complaint' : 'complaints'} shown
+                {statusView === 'assigned'
+                  ? ' (assigned open queue)'
+                  : statusView === 'in_progress'
+                  ? ' (in progress)'
+                  : statusView === 'resolved_by_me'
+                  ? ' (resolved by you)'
+                  : ' in ward'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(['all', 'assigned', 'in_progress', 'resolved_by_me'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setStatusView(tab)}
+                    className={`px-2 py-0.5 rounded-plate border text-[11px] transition-colors ${
+                      statusView === tab
+                        ? 'bg-asphalt text-white border-asphalt'
+                        : 'bg-white text-asphalt border-border hover:bg-kerb'
+                    }`}
+                  >
+                    {tab === 'all'
+                      ? 'All Ward'
+                      : tab === 'assigned'
+                      ? 'Assigned Queue'
+                      : tab === 'in_progress'
+                      ? 'In Progress'
+                      : 'Resolved by Me'}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {complaints.length === 0 ? (
+            {filteredComplaints.length === 0 ? (
               <EmptyState
-                title="No complaints in queue"
-                description="All reported civic issues in this jurisdiction have been resolved or routed."
+                title={
+                  statusView === 'resolved_by_me'
+                    ? 'No complaints resolved by you yet'
+                    : statusView === 'assigned'
+                    ? 'No active complaints in queue'
+                    : 'No complaints found in ward'
+                }
+                description={
+                  statusView === 'resolved_by_me'
+                    ? 'Complaints you resolve with field verification will appear here.'
+                    : 'All reported civic issues in this ward view have been resolved or routed.'
+                }
               />
             ) : (
               <div className="bg-white border border-border rounded-control divide-y divide-border overflow-hidden">
-                {complaints.map((c) => {
+                {filteredComplaints.map((c) => {
                   const isPending = c.status === 'Pending';
                   const isInProgress = c.status === 'In Progress';
                   const isResolvable = isPending || isInProgress;
@@ -623,10 +885,10 @@ export default function OfficerDashboardPage() {
               </div>
               <div className="h-[420px] rounded-control overflow-hidden border border-border">
                 <CivicLeafletMap
-                  complaints={complaints}
-                  wards={wards}
+                  complaints={filteredComplaints}
+                  wards={visibleWards}
                   selectedCategory={selectedCategory}
-                  selectedWardId={selectedWardId}
+                  selectedWardId={effectiveWardId}
                   onSelectComplaint={(c) => setSelectedComplaint(c)}
                   selectedComplaintId={selectedComplaint?._id}
                   heightClass="h-full"

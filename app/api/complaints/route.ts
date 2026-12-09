@@ -6,7 +6,7 @@ import { Ward } from '@/models/Ward';
 import { Agency } from '@/models/Agency';
 import { Vote } from '@/models/Vote';
 import { calculatePriorityScore, calculateHaversineDistance } from '@/lib/geo';
-import { requireAuth, formatApiError } from '@/lib/apiAuth';
+import { requireRole, formatApiError } from '@/lib/apiAuth';
 import { createComplaintSchema, listComplaintsQuerySchema, verifyCloudinaryAssetSize } from '@/lib/validations';
 import { notifyAssignment } from '@/lib/notifications';
 import { User } from '@/models/User';
@@ -57,8 +57,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. Enforce authentication server-side
-    const user = await requireAuth(req);
+    // 1. Enforce authenticated citizen role server-side (logged-out, officer, and admin cannot report)
+    const user = await requireRole(['citizen'], req);
 
     // 2. Validate input body using Zod
     const body = await req.json();

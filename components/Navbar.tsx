@@ -24,6 +24,7 @@ export default function Navbar() {
 
   const isOfficer = session?.user?.role === 'officer';
   const isAdmin = session?.user?.role === 'admin';
+  const isCitizen = session?.user?.role === 'citizen';
 
   return (
     <>
@@ -121,17 +122,19 @@ export default function Navbar() {
               )}
             </nav>
 
-            {/* Desktop Actions: Report, Language, User Profile */}
+            {/* Desktop Actions: Report (Citizens only), Language, User Profile */}
             <div className="hidden md:flex items-center gap-2.5">
               <LanguageSwitch />
 
-              <Link
-                href="/report"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-control bg-marking-yellow hover:bg-marking-hover active:bg-marking-hover text-asphalt font-heading font-semibold text-xs border border-[#D9A304] transition-colors"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>{t.reportProblem}</span>
-              </Link>
+              {isCitizen && (
+                <Link
+                  href="/report"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-control bg-marking-yellow hover:bg-marking-hover active:bg-marking-hover text-asphalt font-heading font-semibold text-xs border border-[#D9A304] transition-colors"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>{t.reportProblem}</span>
+                </Link>
+              )}
 
               {session?.user ? (
                 <div className="flex items-center gap-2 pl-2 border-l border-border">
@@ -217,14 +220,16 @@ export default function Navbar() {
             <span className="mt-0.5">{t.explore}</span>
           </Link>
 
-          {/* Tab 2: Floating Primary Report Button */}
-          <Link
-            href="/report"
-            aria-label={t.reportProblem}
-            className="flex items-center justify-center w-12 h-12 -mt-4 rounded-full bg-marking-yellow hover:bg-marking-hover text-asphalt border-2 border-asphalt shadow-float transition-transform active:scale-95"
-          >
-            <Plus className="w-6 h-6 stroke-[3]" />
-          </Link>
+          {/* Tab 2: Floating Primary Report Button (Citizens only) */}
+          {isCitizen && (
+            <Link
+              href="/report"
+              aria-label={t.reportProblem}
+              className="flex items-center justify-center w-12 h-12 -mt-4 rounded-full bg-marking-yellow hover:bg-marking-hover text-asphalt border-2 border-asphalt shadow-float transition-transform active:scale-95"
+            >
+              <Plus className="w-6 h-6 stroke-[3]" />
+            </Link>
+          )}
 
           {/* Tab 3: Role-Specific Action (Officer Queue / Admin Control / My Complaints) */}
           {isOfficer ? (
